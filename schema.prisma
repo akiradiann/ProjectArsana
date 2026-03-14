@@ -1,0 +1,135 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ======================
+// MODEL UTAMA
+// ======================
+
+model User {
+  id            Int            @id @default(autoincrement())
+  username      String         @unique @db.VarChar(50)
+  password      String         @db.VarChar(255) // hashed with bcrypt
+  name          String         @db.VarChar(100)
+  role          Role           @default(STAF)
+  createdAt     DateTime       @default(now())
+  
+  // Relasi
+  notifications Notification[]
+  
+  @@map("users")
+}
+
+enum Role {
+  ADMIN
+  SEKRE
+  STAF
+}
+
+model Letter {
+  id               Int           @id @default(autoincrement())
+  type             String        @db.VarChar(10) // "masuk" | "keluar"
+  no               String        @db.VarChar(50) // nomor register internal
+  dateReceived     DateTime?     // hanya untuk surat masuk
+  dateCreated      DateTime?     // hanya untuk surat keluar
+  letterDate       DateTime      // tanggal pada surat asli
+  letterNumber     String        @db.VarChar(100)
+  nature           String        @db.VarChar(30) // Sifat: Biasa, Segera, Penting, Rahasia
+  summary          String        @db.VarChar(500)
+  from             String        @db.VarChar(200)
+  to               String        @db.VarChar(200)
+  handler          String        @db.VarChar(100) // penanggung jawab (teks bebas di MVP)
+  note             String?       @db.VarChar(100) // "Srikandi" / "Manual"
+  disposition      String?       @db.VarChar(500) // hanya surat masuk
+  securityClass    String?       @db.VarChar(50)  // hanya surat keluar
+  classificationCode String?    @db.VarChar(50)  // hanya surat keluar
+  serialNumber     String?       @db.VarChar(50)  // hanya surat keluar
+
+  // Relasi opsional
+  invitation       Invitation?
+  actionItem       ActionItem?
+  attachments      Attachment[]
+
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@map("letters")
+}
+
+model Invitation {
+  id           Int      @id @default(autoincrement())
+  letter       Letter   @relation(fields: [letterId], references: [id], onDelete: Cascade)
+  letterId     Int      @unique
+  
+  eventDate    DateTime
+  eventTime    String?  @db.VarChar(20) // e.g., "09.00 WIB"
+  location     String   @db.VarChar(200)
+  notes        String?  @db.VarChar(500)
+
+  @@map("invitations")
+}
+
+model ActionItem {
+  id            Int      @id @default(autoincrement())
+  letter        Letter   @relation(fields: [letterId], references: [id], onDelete: Cascade)
+  letterId      Int      @unique
+  
+  dueDate       DateTime
+  isCompleted   Boolean   @default(false)
+  completedAt   DateTime?
+
+  @@map("action_items")
+}
+
+model Attachment {
+  id            Int       @id @default(autoincrement())
+  letterId      Int
+  letter        Letter    @relation(fields: [letterId], references: [id], onDelete: Cascade)
+  
+  originalName  String    @db.VarChar(255) // nama asli file
+  fileName      String    @db.VarChar(255) // nama unik di server (uuid.ext)
+  mimeType      String    @db.VarChar(100) // e.g., application/pdf
+  size          Int       // dalam bytes
+  previewPath   String?   @db.VarChar(255) // path ke gambar pratinjau (untuk PDF/dokumen)
+  
+  uploadedAt    DateTime  @default(now())
+
+  @@map("attachments")
+}
+
+model Notification {
+  id            Int      @id @default(autoincrement())
+  title         String   @db.VarChar(100)
+  message       String   @db.VarChar(500)
+  type          String   @db.VarChar(50) // NEW_LETTER, AGENDA_H7, ACTION_H1, dll
+  entityId      Int      // ID dari entitas terkait
+  entityType    String   @db.VarChar(30) // LETTER, INVITATION, ACTION_ITEM
+  isRead        Boolean  @default(false)
+  readAt        DateTime?
+  createdAt     DateTime @default(now())
+
+  userId        Int
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model Session {
+  sid    String   @id
+  sess   Json
+  expire DateTime
+
+  @@index([expire], name: "IDX_session_expire")
+  @@map("session")
+}
